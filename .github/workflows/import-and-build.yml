@@ -1,0 +1,70 @@
+
+name: Import ZIP and Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'MAHFUZ_RIDER_3D_Starter_Project.zip'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          unzip -o MAHFUZ_RIDER_3D_Starter_Project.zip -d extracted
+          cp -r extracted/MAHFUZ_RIDER_3D .
+          rm -rf extracted
+          sed -i 's/6000.0.XXf1/6000.0.23f1/g' MAHFUZ_RIDER_3D/ProjectSettings/ProjectVersion.txt
+
+      - name: Commit extracted project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MAHFUZ_RIDER_3D
+          git commit -m "Extract Unity project" || echo "No changes"
+          git push
+
+      - name: Check Unity scene
+        id: scene
+        run: |
+          if find MAHFUZ_RIDER_3D/Assets -name '*.unity' | grep -q .; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android APK
+        if: steps.scene.outputs.ready == 'true'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          projectPath: MAHFUZ_RIDER_3D
+          unityVersion: auto
+          targetPlatform: Android
+          androidExportType: androidPackage
+          buildName: MAHFUZ-RIDER-3D
+
+      - name: Upload APK
+        if: steps.scene.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAHFUZ-RIDER-3D-APK
+          path: build/Android/**/*.apk
+
+      - name: Upload extracted source
+        if: steps.scene.outputs.ready == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAHFUZ-RIDER-3D-Source
+          path: MAHFUZ_RIDER_3D/
